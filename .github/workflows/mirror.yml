@@ -1,0 +1,41 @@
+name: mirror-contributions
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"   # a cada 6h
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: mirror
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Espelhar contribuições
+        id: mirror
+        env:
+          SOURCE_TOKEN: ${{ secrets.GDTECH_TOKEN }}
+          AUTHOR_NAME: igormichalski
+          AUTHOR_EMAIL: ${{ vars.MIRROR_EMAIL }}
+        run: bash .mirror/mirror.sh
+
+      - name: Push
+        if: steps.mirror.outputs.created != '0'
+        run: git push origin HEAD
+
+      - name: Manter o cron ativo (evita desativação por 60 dias sem atividade)
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/mirror.yml/enable" || true
